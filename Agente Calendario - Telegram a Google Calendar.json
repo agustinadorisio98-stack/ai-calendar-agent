@@ -1,0 +1,736 @@
+{
+  "name": "Agente Calendario - Telegram a Google Calendar",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "aaf13fe1-fd36-4996-bd9b-971056c88334",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -448,
+        112
+      ],
+      "webhookId": "f4eabe9c-6185-4ba5-a223-c8d98f364e4c",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "check-voice",
+              "leftValue": "={{ $json.message.voice.file_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1a32c59e-1d8a-4fac-b3ce-ec18ee377ed4",
+      "name": "Es mensaje de voz?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/botTU_TELEGRAM_BOT_TOKEN/getFile?file_id={{ $json.message.voice.file_id }}\n",
+        "options": {}
+      },
+      "id": "13ac7e6e-e9db-456f-8047-a8ff52775e6c",
+      "name": "Obtener URL del audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.telegram.org/file/botTU_TELEGRAM_BOT_TOKEN/{{ $json.result.file_path }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "ad200635-b3ae-4201-9295-f557388444c2",
+      "name": "Descargar audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer TU_GROQ_API_KEY\n"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "model",
+              "value": "whisper-large-v3"
+            },
+            {
+              "name": "language",
+              "value": "es"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "24b86daf-5f4c-46a7-a78c-2e4d01c11bf0",
+      "name": "Transcribir con Groq Whisper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "ZxhfJ4IyTsgfZgwG",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer TU_GROQ_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Eres un asistente que procesa comandos de voz en español relacionados con el calendario. Clasificá el texto en uno de estos tres tipos: 1) Si es una consulta sobre la agenda (ej: 'qué tengo hoy', 'qué tengo esta semana', 'mostrame el mes'), respondé SOLO con: {\\\"tipo\\\": \\\"consulta\\\", \\\"periodo\\\": \\\"hoy\\\"} donde periodo puede ser hoy, semana o mes. 2) Si es una tarea para agendar (ej: 'reunión el lunes a las 10', 'turno médico el viernes'), respondé SOLO con: {\\\"tipo\\\": \\\"tarea\\\", \\\"titulo\\\": \\\"\\\", \\\"fecha\\\": \\\"YYYY-MM-DD\\\", \\\"hora_inicio\\\": \\\"HH:MM\\\", \\\"duracion_minutos\\\": 60, \\\"descripcion\\\": \\\"\\\"}. 3) Si el texto es un saludo, pregunta general, o no tiene nada que ver con agendar o consultar el calendario (ej: 'hola', 'buenos días', 'qué podés hacer', 'ayuda', 'gracias'), respondé SOLO con: {\\\"tipo\\\": \\\"saludo\\\"}. Sin texto adicional, solo el JSON.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Fecha de hoy: {{ $now.format('yyyy-MM-dd') }}. Texto: {{ $json.text }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "0ac0152e-8e0d-42d3-874d-877bdb6a2abe",
+      "name": "Extraer tarea con Groq LLM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.first().json.choices[0].message.content;\nconst match = content.match(/\\{[\\s\\S]*\\}/);\nconst data = JSON.parse(match[0]);\n\nif (data.tipo === 'consulta') {\n  return [{ json: { tipo: 'consulta', periodo: data.periodo } }];\n}\n\nif (data.tipo === 'saludo') {\n  return [{ json: { tipo: 'saludo' } }];\n}\n\nconst startDate = new Date(`${data.fecha}T${data.hora_inicio}:00`);\nconst endDate = new Date(startDate.getTime() + data.duracion_minutos * 60000);\nconst pad = n => String(n).padStart(2, '0');\n\nreturn [{\n  json: {\n    tipo: 'tarea',\n    titulo: data.titulo,\n    fecha: data.fecha,\n    hora_inicio: data.hora_inicio,\n    hora_fin: `${pad(endDate.getHours())}:${pad(endDate.getMinutes())}`,\n    duracion_minutos: data.duracion_minutos,\n    descripcion: data.descripcion,\n    start_datetime: `${data.fecha}T${data.hora_inicio}:00-03:00`,\n    end_datetime: `${data.fecha}T${pad(endDate.getHours())}:${pad(endDate.getMinutes())}:00-03:00`\n  }\n}];"
+      },
+      "id": "1da6fed4-c466-4a82-85f1-c61d16625b64",
+      "name": "Parsear JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=✅ *Evento agendado!*\n\n📌 *{{ $('Parsear JSON').item.json.titulo }}*\n📅 {{ $('Parsear JSON').item.json.fecha }}\n⏰ {{ $('Parsear JSON').item.json.hora_inicio }} - {{ $('Parsear JSON').item.json.hora_fin }}\n📝 {{ $('Parsear JSON').item.json.descripcion }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "2c0a11ab-0497-4921-ac08-180b88d3eaf8",
+      "name": "Confirmar por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2032,
+        0
+      ],
+      "webhookId": "1315ca02-ada6-4cf7-b7ea-4e4f72c2da83",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "⚠️ Por favor mandame un mensaje de voz con la tarea y la fecha.",
+        "additionalFields": {}
+      },
+      "id": "7d2931ee-2398-47e1-ba8c-afde9ba7e3bb",
+      "name": "Pedir mensaje de voz",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        224
+      ],
+      "webhookId": "6ff580ec-f963-44e1-959e-2250eccb0da2",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\n\nreturn [{\n  json: item.json,\n  binary: {\n    data: {\n      ...item.binary.data,\n      fileExtension: 'ogg',\n      mimeType: 'audio/ogg',\n      fileName: 'audio.ogg'\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "8e127761-99fb-4a41-84bf-4a1609b519f1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "agustinadorisio98@gmail.com",
+          "mode": "list",
+          "cachedResultName": "agustinadorisio98@gmail.com"
+        },
+        "timeMin": "={{ $json.start_datetime }}",
+        "timeMax": "={{ $json.end_datetime }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1472,
+        -112
+      ],
+      "id": "f2e7d0be-0af5-4f40-a59b-edd0fe34de68",
+      "name": "Get many events",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "m12QZMNZvGPBh8Hc",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "778888bc-731f-44a5-a7c8-376fc0c279f0",
+              "leftValue": "={{ $input.first().json.id }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1648,
+        -112
+      ],
+      "id": "6a43c29c-2c2f-45d0-bce1-a8713b02b8b6",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=⚠️ Ya tenés un evento en ese horario:\n📌 {{ $json.summary }}\n📅 {{ $json.start.dateTime.split('T')[0].split('-').reverse().join('/') }} a las {{ $json.start.dateTime.split('T')[1].substring(0,5) }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1824,
+        -176
+      ],
+      "id": "bbe5d858-3e86-4ca1-83ca-7802a1ae46cc",
+      "name": "Send a text message",
+      "webhookId": "f47653b1-008f-456c-a87e-b25cbaf181a0",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "agustinadorisio98@gmail.com",
+          "mode": "list",
+          "cachedResultName": "agustinadorisio98@gmail.com"
+        },
+        "start": "={{ $('Parsear JSON').item.json.start_datetime }}",
+        "end": "={{ $('Parsear JSON').item.json.end_datetime }}",
+        "additionalFields": {
+          "allday": "no",
+          "description": "={{ $('Parsear JSON').item.json.descripcion }}",
+          "summary": "={{ $('Parsear JSON').item.json.titulo }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1824,
+        0
+      ],
+      "id": "2e13b37b-a3ee-4691-92f5-08ce47b3a8cf",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "m12QZMNZvGPBh8Hc",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "11c9b14e-7557-480f-995c-90d6ca58937c",
+              "leftValue": "={{ $json.tipo }}",
+              "rightValue": "tarea",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1296,
+        0
+      ],
+      "id": "7dbdae56-aae2-418f-a1d3-e1d58250a62a",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "agustinadorisio98@gmail.com",
+          "mode": "list",
+          "cachedResultName": "agustinadorisio98@gmail.com"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.periodo === 'hoy' ? $now.startOf('day').toISO() : $json.periodo === 'semana' ? $now.startOf('week').toISO() : $now.startOf('month').toISO() }}",
+        "timeMax": "={{ $json.periodo === 'hoy' ? $now.endOf('day').toISO() : $json.periodo === 'semana' ? $now.endOf('week').toISO() : $now.endOf('month').toISO() }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1488,
+        224
+      ],
+      "id": "78851146-e97a-4a1f-9994-e2a973a2bbb2",
+      "name": "Get many events1",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "m12QZMNZvGPBh8Hc",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst periodo = $('Parsear JSON').item.json.periodo;\n\nif (items.length === 0 || !items[0].json.id) {\n  return [{ json: { mensaje: `📅 No tenés eventos para ${periodo === 'hoy' ? 'hoy' : periodo === 'semana' ? 'esta semana' : 'este mes'}.` } }];\n}\n\nconst diasSemana = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];\n\nitems.sort((a, b) => {\n  const fechaA = new Date(a.json.start?.dateTime || a.json.start?.date);\n  const fechaB = new Date(b.json.start?.dateTime || b.json.start?.date);\n  return fechaA - fechaB;\n});\n\nconst eventos = items.map(item => {\n  const titulo = item.json.summary || 'Sin título';\n  const inicio = item.json.start?.dateTime || item.json.start?.date;\n  \n  let fechaStr = '';\n  if (inicio) {\n    if (inicio.includes('T')) {\n      // Tiene hora — extraer directamente sin conversión\n      const partes = inicio.split('T');\n      const fecha = partes[0].split('-');\n      const hora = partes[1].substring(0, 5);\n      const dia = new Date(inicio);\n      fechaStr = `${diasSemana[dia.getUTCDay()]} ${fecha[2]}/${fecha[1]} a las ${hora}`;\n    } else {\n      // Solo fecha (evento de todo el día)\n      const fecha = inicio.split('-');\n      fechaStr = `${fecha[2]}/${fecha[1]}`;\n    }\n  }\n  \n  return `📌 ${titulo}\\n📅 ${fechaStr}`;\n}).join('\\n\\n');\n\nconst encabezado = periodo === 'hoy' ? '📆 Tu agenda de hoy:' : periodo === 'semana' ? '📆 Tu agenda de esta semana:' : '📆 Tu agenda de este mes:';\n\nreturn [{ json: { mensaje: `${encabezado}\\n\\n${eventos}` } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1648,
+        224
+      ],
+      "id": "8e1f86b0-9b67-4586-a35f-4659858287aa",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.mensaje }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1808,
+        224
+      ],
+      "id": "84d653ac-bb27-48e8-9890-fbc1d9c09e5d",
+      "name": "Send a text message1",
+      "webhookId": "4bc79c15-48e0-4516-862a-fa14af586646",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "59a9c429-292b-4e8b-b4c8-e3827db0284b",
+              "leftValue": "={{ $json.tipo }}",
+              "rightValue": "consulta",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1328,
+        352
+      ],
+      "id": "11155635-d0f0-4aa2-a99e-dd64a51bca51",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "chatId": "=TU_CHAT_ID",
+        "text": "👋 ¡Hola! Soy tu asistente personal de calendario.  Puedo ayudarte con las siguientes cosas:  📅 *Agendar eventos* Mandame un audio con la tarea, fecha y hora. Por ejemplo: _\"Reunión con el equipo el lunes a las 10\"_ _\"Turno médico el viernes a las 3, de 30 minutos\"_  📆 *Consultar tu agenda* Preguntame por voz qué tenés programado: _\"¿Qué tengo hoy?\"_ _\"¿Qué tengo esta semana?\"_ _\"¿Qué tengo este mes?\"_  ⚠️ *Conflictos de horario* Si intentás agendar algo en un horario ocupado, te aviso automáticamente.  ☀️ *Resumen matutino automático* Todos los días a las 8am te mando los eventos del día siguiente.  ¡Mandame un audio cuando quieras! 🎙️",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1536,
+        448
+      ],
+      "id": "6b96f588-2c6e-4fd4-9b63-1b5d2a99a21b",
+      "name": "Send a text message2",
+      "webhookId": "b73dedb1-4bda-49b7-8429-5e3816e55d5b",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Es mensaje de voz?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Es mensaje de voz?": {
+      "main": [
+        [
+          {
+            "node": "Obtener URL del audio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir mensaje de voz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obtener URL del audio": {
+      "main": [
+        [
+          {
+            "node": "Descargar audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar audio": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribir con Groq Whisper": {
+      "main": [
+        [
+          {
+            "node": "Extraer tarea con Groq LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer tarea con Groq LLM": {
+      "main": [
+        [
+          {
+            "node": "Parsear JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear JSON": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Transcribir con Groq Whisper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event": {
+      "main": [
+        [
+          {
+            "node": "Confirmar por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Get many events",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many events1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Get many events1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "ou5iEy5lZ9T2NKHO"
+  },
+  "versionId": "9d626219-89a7-468b-be70-bb141d5f2ee6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "96d3b14d886b726958c3293b2db2e9420bcbf85816dab6a3dbdb9bc32c150f5f"
+  },
+  "nodeGroups": [],
+  "id": "cUlcYUImWILJrN56",
+  "tags": []
+}

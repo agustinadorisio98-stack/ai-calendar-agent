@@ -1,0 +1,66 @@
+{
+  "name": "Error_Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "412c12e5-6f81-4100-91f4-566550911b0c",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "8385278585",
+        "text": "=⚠️ Error en el agente de calendario  Nodo: {{ $json.execution.lastNodeExecuted }} Error: {{ $json.execution.error.message }} Workflow: {{ $json.workflow.name }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "41a1c498-166e-4cf0-b789-fcf90a529139",
+      "name": "Send a text message",
+      "webhookId": "4260e0b0-1540-4b71-a191-10c5c7cf7052",
+      "credentials": {
+        "telegramApi": {
+          "id": "l8FFXZlE2Bwxdf3j",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c214f4aa-8893-4456-a41a-d9c17f937d07",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "96d3b14d886b726958c3293b2db2e9420bcbf85816dab6a3dbdb9bc32c150f5f"
+  },
+  "nodeGroups": [],
+  "id": "ou5iEy5lZ9T2NKHO",
+  "tags": []
+}
